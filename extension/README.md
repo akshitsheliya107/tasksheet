@@ -30,14 +30,16 @@ Tell users to download the new ZIP, remove the old unpacked extension, and load
 the newly extracted folder. Unpacked extensions do not auto-update. Website app
 changes only need a website deploy unless the extension files also changed.
 
-If the production app origin changes, add it to `host_permissions` and the app
-content-script `matches` in `manifest.json`, and to `PRODUCTION_APP_ORIGIN` in
-`background.js` before creating the new archive.
+The extension currently supports both `update-dai-dyo-lyo.netlify.app` and
+`upadate-dai-dyo-lyo.netlify.app`, plus local development on `localhost` and
+`127.0.0.1`. If the production app origin changes, add it to `host_permissions`
+and the app content-script `matches` in `manifest.json`, and to
+`PRODUCTION_APP_ORIGINS` in `background.js` before creating the new archive.
 
 The extension reads visible punch times in the user's logged-in Keka tab and
 passes them to the TimeTracker page in that same browser. Attendance times are
-not uploaded to the TimeTracker server by this extension; disclose the required
-Keka/app host permissions in the store listing.
+not uploaded to the TimeTracker server by this extension. Users must allow the
+extension to run on both the Keka page and the TimeTracker app page.
 
 ## Use
 
@@ -50,7 +52,7 @@ If today's date and punch times are not visible together in the Keka page,
 the extension reports that it could not find them rather than filling
 potentially incorrect times. Close duplicate Keka Attendance tabs if asked.
 
-The extension is configured for `update-dai-dyo-lyo.netlify.app` and local
-development on `localhost`/`127.0.0.1`. If the app is hosted on another domain,
-add that origin to both the `host_permissions` and app `matches` entries in
-`manifest.json`, then reload the extension.
+If the extension cannot communicate with the app, check that the app's exact
+hostname is listed in both the `host_permissions` and app `matches` entries in
+`manifest.json`, and in `PRODUCTION_APP_ORIGINS` in `background.js`. After
+changing these files, rebuild and reinstall the extension ZIP.

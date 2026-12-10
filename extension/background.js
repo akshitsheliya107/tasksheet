@@ -1,13 +1,16 @@
 /* global chrome */
 
 const KEKA_URL_PATTERN = "https://*.keka.com/*";
-const PRODUCTION_APP_ORIGIN = "https://update-dai-dyo-lyo.netlify.app";
+const PRODUCTION_APP_ORIGINS = new Set([
+  "https://update-dai-dyo-lyo.netlify.app",
+  "https://upadate-dai-dyo-lyo.netlify.app",
+]);
 
 function isAllowedAppUrl(value) {
   try {
     const url = new URL(value);
     return (
-      url.origin === PRODUCTION_APP_ORIGIN ||
+      PRODUCTION_APP_ORIGINS.has(url.origin) ||
       (url.protocol === "http:" &&
         (url.hostname === "localhost" || url.hostname === "127.0.0.1"))
     );

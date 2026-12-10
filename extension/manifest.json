@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "TimeTracker Keka Attendance Fetcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Transfers today's visible Keka attendance punches into TimeTracker.",
   "permissions": ["tabs"],
   "host_permissions": [
     "https://*.keka.com/*",
     "https://update-dai-dyo-lyo.netlify.app/*",
+    "https://upadate-dai-dyo-lyo.netlify.app/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
@@ -22,6 +23,7 @@
     {
       "matches": [
         "https://update-dai-dyo-lyo.netlify.app/*",
+        "https://upadate-dai-dyo-lyo.netlify.app/*",
         "http://localhost/*",
         "http://127.0.0.1/*"
       ],
