@@ -4,7 +4,7 @@ import {
   CheckCircle, XCircle, ExternalLink, HelpCircle, ChevronUp, ChevronDown,
   Settings as SettingsIcon, Link as LinkIcon, Key, Users, User
 } from "lucide-react";
-import { Input, Select, Switch, Button, Popconfirm, Collapse, message, Modal } from "antd";
+import { Input, Select, Switch, Button, Popconfirm, Collapse, Modal } from "antd";
 import toast from "react-hot-toast";
 import { clickupConfigAPI, clickupSyncAPI } from "../services/api";
 import { DEFAULT_CLICKUP_LIST_MAPPING } from "../data";
@@ -127,7 +127,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       });
       setConfig(updated);
       toast.success("Credentials saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save credentials");
     }
   };
@@ -140,7 +140,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       });
       setConfig(updated);
       toast.success("Custom fields saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save custom fields");
     }
   };
@@ -155,7 +155,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       });
       setConfig(updated);
       toast.success("Section links saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save section links");
     }
   };
@@ -206,7 +206,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
         listMapping: [...prev.listMapping, newRule],
       }));
       toast.success("Rule added");
-    } catch (error) {
+    } catch {
       toast.error("Failed to add rule");
     }
   };
@@ -227,7 +227,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       });
       setConfig(updated);
       toast.success("Mapping rules saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save rules");
     }
   };
@@ -240,7 +240,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
         listMapping: prev.listMapping.filter((r) => r.id !== id),
       }));
       toast.success("Rule deleted");
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete rule");
     }
   };
@@ -264,7 +264,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       const updated = await clickupConfigAPI.resetMapping();
       setConfig(updated);
       toast.success("Rules reset to default");
-    } catch (error) {
+    } catch {
       toast.error("Failed to reset rules");
     }
   };
@@ -372,7 +372,7 @@ export default function ClickupSettings({ typeOptions = [] }) {
       const resetConfig = await clickupConfigAPI.reset();
       setConfig(resetConfig);
       toast.success("Integration disconnected and reset");
-    } catch (error) {
+    } catch {
       toast.error("Failed to reset integration");
     }
   };
@@ -417,6 +417,37 @@ if (loading || !config) return <LoadingSpinner message="Loading ClickUp Settings
             />
           </li>
         </ol>
+      ),
+    },
+    {
+      key: '2',
+      label: 'Install the Keka extension manually',
+      children: (
+        <div className="space-y-4 text-sm text-gray-700 dark:text-gray-300">
+          <a
+            href="/downloads/keka-attendance-extension.zip"
+            download
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700"
+          >
+            Download Keka Extension (.zip) <ExternalLink size={15} />
+          </a>
+          <ol className="list-decimal pl-5 space-y-2">
+            <li>Download and extract the ZIP on your computer. Make sure the extracted folder contains <code>manifest.json</code>.</li>
+            <li>
+              Open the extensions page for your browser:
+              {' '}<a href="chrome://extensions" target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">Chrome</a>,
+              {' '}<a href="edge://extensions" target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">Edge</a>, or
+              {' '}<a href="brave://extensions" target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400">Brave</a>.
+              Then turn on <strong>Developer mode</strong>.
+            </li>
+            <li>Click <strong>Load unpacked</strong> and select the extracted folder. Do not select the ZIP file itself.</li>
+            <li>Sign in to Keka, open today's Attendance Log, and keep the punch details visible.</li>
+            <li>In TimeTracker, open Keka Timer and click <strong>Fetch Keka Times</strong>.</li>
+          </ol>
+          <p>
+            Extensions do not update automatically with this manual setup. To update, download and extract the latest ZIP, remove the old unpacked extension from the extensions page, then use <strong>Load unpacked</strong> to add the new folder. The extension reads visible Keka punches in your browser and does not upload them to the TimeTracker server itself.
+          </p>
+        </div>
       ),
     },
   ];

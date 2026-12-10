@@ -268,19 +268,22 @@
 //   );
 // }
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, createElement } from "react";
 import { 
-  Briefcase, Pickaxe, Zap, Sun, SlidersHorizontal, Clock, 
+  Briefcase, Pickaxe, Zap, Sun, SlidersHorizontal, Clock, Minus, Plus,
   Timer, TrendingUp, Coffee, LogOut, Target, AlertCircle,
-  CheckCircle2, Sparkles
+  CheckCircle2, Sparkles, RefreshCw
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function KekaTimer() {
-  const [baseHours, setBaseHours] = useState(8);
+  const [baseHours, setBaseHours] = useState(9);
   const [isCustom, setIsCustom] = useState(false);
   const [customHours, setCustomHours] = useState(7);
   const [inputLines, setInputLines] = useState("");
+  const timestampsRef = useRef(null);
   const [nowTick, setNowTick] = useState(Date.now());
+  const [fetchingKekaTimes, setFetchingKekaTimes] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -288,6 +291,18 @@ export default function KekaTimer() {
     }, 1000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const textarea = timestampsRef.current;
+    if (!textarea) return;
+
+    const minHeight = 96;
+    const maxHeight = 320;
+    textarea.style.height = "auto";
+    const contentHeight = textarea.scrollHeight;
+    textarea.style.height = `${Math.min(Math.max(contentHeight, minHeight), maxHeight)}px`;
+    textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+  }, [inputLines]);
 
   const handleModeClick = (hours) => {
     setIsCustom(false);
@@ -297,6 +312,74 @@ export default function KekaTimer() {
   const handleCustomClick = () => {
     setIsCustom(true);
     setBaseHours(customHours);
+  };
+
+  const adjustCustomHours = (amount) => {
+    const nextHours = Math.max(1, Math.round((customHours + amount) * 4) / 4);
+    setCustomHours(nextHours);
+    setBaseHours(nextHours);
+  };
+
+  const handleFetchKekaTimes = async () => {
+    if (fetchingKekaTimes) return;
+
+    setFetchingKekaTimes(true);
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+    const requestId = `keka-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    try {
+      const result = await new Promise((resolve, reject) => {
+        const handleMessage = (event) => {
+          if (
+            event.source !== window ||
+            event.origin !== window.location.origin ||
+            event.data?.source !== "time-tracker-keka-extension" ||
+            event.data?.type !== "KEKA_TIMES_RESULT" ||
+            event.data?.requestId !== requestId
+          ) {
+            return;
+          }
+
+          window.removeEventListener("message", handleMessage);
+          clearTimeout(timeoutId);
+          resolve(event.data);
+        };
+
+        const timeoutId = setTimeout(() => {
+          window.removeEventListener("message", handleMessage);
+          reject(new Error("Keka extension was not detected or did not respond. You can paste punch times manually; existing times are unchanged."));
+        }, 30000);
+
+        window.addEventListener("message", handleMessage);
+        window.postMessage({
+          source: "time-tracker-keka-app",
+          type: "FETCH_KEKA_TIMES",
+          requestId,
+          date: today,
+        }, window.location.origin);
+      });
+
+      if (!result.success) {
+        throw new Error(result.error || "Could not read today's Keka timestamps.");
+      }
+
+      if (!Array.isArray(result.times) || result.times.length === 0) {
+        throw new Error("No punch times found in today's Keka attendance details.");
+      }
+
+      setInputLines(result.times.join("\n"));
+      toast.success(`Fetched ${result.times.length} Keka punch time${result.times.length === 1 ? "" : "s"}`);
+    } catch (error) {
+      console.error("[KEKA] Failed to fetch attendance times:", error);
+      toast.error(error.message || "Could not fetch Keka timestamps");
+    } finally {
+      setFetchingKekaTimes(false);
+    }
   };
 
   const parseTimeToday = (timeStr) => {
@@ -374,28 +457,23 @@ export default function KekaTimer() {
     let statusClass = "";
     let statusText = "";
     let statusIcon = null;
-    let bgGradient = "";
 
     if (workedHours >= baseHours) {
       statusClass = "text-red-600 dark:text-red-400";
       statusText = "JALDI BHAGO! TIME PATI GYO!";
       statusIcon = <AlertCircle className="animate-pulse" size={32} />;
-      bgGradient = "from-red-500/10 to-orange-500/10 dark:from-red-500/20 dark:to-orange-500/20";
     } else if (workedHours >= 9) {
       statusClass = "text-amber-600 dark:text-amber-400";
       statusText = "9 Hours Complete! 🎯";
       statusIcon = <CheckCircle2 size={32} />;
-      bgGradient = "from-amber-500/10 to-yellow-500/10 dark:from-amber-500/20 dark:to-yellow-500/20";
     } else if (workedHours >= 8.5) {
       statusClass = "text-amber-600 dark:text-amber-400";
       statusText = "8.5 Hours Done! ⚡";
       statusIcon = <CheckCircle2 size={32} />;
-      bgGradient = "from-amber-500/10 to-yellow-500/10 dark:from-amber-500/20 dark:to-yellow-500/20";
     } else {
       statusClass = "text-emerald-600 dark:text-emerald-400";
       statusText = "Hju var che, kam kro 💪";
       statusIcon = <Sparkles size={32} />;
-      bgGradient = "from-emerald-500/10 to-cyan-500/10 dark:from-emerald-500/20 dark:to-cyan-500/20";
     }
 
     return {
@@ -404,7 +482,6 @@ export default function KekaTimer() {
       statusClass,
       statusText,
       statusIcon,
-      bgGradient,
       progressPercent,
       targetWorkMs,
       totalBreakMs,
@@ -414,6 +491,20 @@ export default function KekaTimer() {
   };
 
   const res = calculateResult();
+  const timeMotionState = res.error
+    ? "live"
+    : res.workedHours >= baseHours
+    ? "complete"
+    : res.progressPercent >= 95
+    ? "warning"
+    : "live";
+  const workedTimeLabel = res.error ? "" : msToHMS(res.workedMs);
+  const workedTimeColor =
+    timeMotionState === "complete"
+      ? "text-red-600 dark:text-red-400"
+      : timeMotionState === "warning"
+      ? "text-amber-600 dark:text-amber-400"
+      : "text-emerald-700 dark:text-emerald-400";
 
   const modeButtons = [
     { hours: 8, icon: Briefcase, label: "Product", sub: "8h" },
@@ -423,36 +514,16 @@ export default function KekaTimer() {
   ];
 
   return (
-    <div className="w-full max-w-4xl mx-auto p-4 md:p-8 animate-fadeIn">
-      {/* HEADER CARD */}
-      <div className="relative overflow-hidden bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 rounded-3xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-slate-700/50 mb-6">
-        {/* Decorative gradient orbs */}
-        <div className="absolute top-0 -left-20 w-72 h-72 bg-cyan-400/10 dark:bg-cyan-500/20 rounded-full blur-3xl"></div>
-        <div className="absolute -bottom-20 -right-20 w-96 h-96 bg-indigo-400/10 dark:bg-indigo-500/20 rounded-full blur-3xl"></div>
-        
-        <div className="relative p-8 text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-cyan-500 to-indigo-600 rounded-2xl mb-4 shadow-lg shadow-cyan-500/30">
-            <Timer className="text-white" size={32} />
-          </div>
-          <h1 className="text-4xl md:text-5xl font-black mb-2 bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 dark:from-cyan-300 dark:via-blue-400 dark:to-indigo-500 bg-clip-text text-transparent tracking-tight">
-            KEKA TIME METER
-          </h1>
-          <p className="text-gray-600 dark:text-slate-400 text-base md:text-lg flex items-center justify-center gap-2">
-            <Sparkles size={16} className="text-cyan-500 dark:text-cyan-400" />
-            Know exactly when you can escape!
-            <Sparkles size={16} className="text-cyan-500 dark:text-cyan-400" />
-          </p>
-        </div>
-      </div>
+    <div className="w-full max-w-4xl mx-auto animate-fadeIn text-gray-900 dark:text-gray-100">
 
       {/* MODE SELECTOR */}
-      <div className="bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-800 rounded-3xl shadow-lg dark:shadow-xl border border-gray-200 dark:border-slate-700/50 p-6 mb-6">
-        <h3 className="text-gray-700 dark:text-slate-300 font-semibold mb-4 flex items-center gap-2 text-sm uppercase tracking-wider">
-          <Target size={16} className="text-cyan-500 dark:text-cyan-400" />
+      <section className="bg-white dark:bg-[#242424] rounded-xl border border-gray-200 dark:border-[#333333] shadow-sm p-4 mb-3">
+        <h3 className="text-gray-800 dark:text-gray-200 font-semibold mb-3 flex items-center gap-2 text-sm uppercase tracking-wider">
+          <Target size={16} className="text-emerald-600 dark:text-emerald-400" />
           Select Work Mode
         </h3>
         
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
           {modeButtons.map((btn) => {
             const Icon = btn.icon;
             const isActive = !isCustom && baseHours === btn.hours;
@@ -460,23 +531,23 @@ export default function KekaTimer() {
               <button
                 key={btn.hours}
                 onClick={() => handleModeClick(btn.hours)}
-                className={`relative group flex flex-col items-center gap-2 p-4 rounded-2xl transition-all duration-300 border-2 ${
+                className={`relative group flex min-h-20 flex-col items-center justify-center gap-1.5 p-2 rounded-lg transition-all duration-200 border ${
                   isActive
-                    ? "bg-gradient-to-br from-cyan-500 to-indigo-600 border-cyan-400 shadow-lg shadow-cyan-500/40 scale-105"
-                    : "bg-gray-50 dark:bg-slate-800/50 border-gray-200 dark:border-slate-700 hover:border-cyan-500/50 hover:bg-gray-100 dark:hover:bg-slate-800 hover:scale-105"
+                    ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                    : "bg-gray-50 dark:bg-[#2A2A2A] border-gray-200 dark:border-[#404040] hover:border-emerald-500 dark:hover:border-emerald-500"
                 }`}
               >
-                <Icon size={24} className={isActive ? "text-white" : "text-cyan-500 dark:text-cyan-400"} />
+                <Icon size={21} className={isActive ? "text-white" : "text-emerald-600 dark:text-emerald-400"} />
                 <div className="text-center">
-                  <div className={`font-bold text-sm ${isActive ? "text-white" : "text-gray-800 dark:text-slate-200"}`}>
+                  <div className={`font-semibold text-sm ${isActive ? "text-white" : "text-gray-800 dark:text-gray-200"}`}>
                     {btn.label}
                   </div>
-                  <div className={`text-xs ${isActive ? "text-cyan-100" : "text-gray-500 dark:text-slate-400"}`}>
+                  <div className={`text-xs ${isActive ? "text-emerald-100" : "text-gray-500 dark:text-gray-400"}`}>
                     {btn.sub}
                   </div>
                 </div>
                 {isActive && (
-                  <div className="absolute -top-1 -right-1 w-3 h-3 bg-emerald-400 rounded-full animate-ping"></div>
+                  <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-white" />
                 )}
               </button>
             );
@@ -484,106 +555,147 @@ export default function KekaTimer() {
         </div>
 
         {/* Custom Hours */}
-        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-gray-200 dark:border-slate-700/50">
+        <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-gray-200 dark:border-[#333333]">
           <button
             onClick={handleCustomClick}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all duration-300 font-semibold border-2 ${
               isCustom
-                ? "bg-gradient-to-r from-purple-500 to-pink-500 border-purple-400 text-white shadow-lg shadow-purple-500/30"
-                : "bg-gray-50 dark:bg-slate-800/50 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:border-purple-500/50"
+                ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                : "bg-gray-50 dark:bg-[#2A2A2A] border-gray-200 dark:border-[#404040] text-gray-700 dark:text-gray-300 hover:border-emerald-500"
             }`}
           >
             <SlidersHorizontal size={16} /> Custom Hours
           </button>
           
           {isCustom && (
-            <div className="flex items-center gap-2 bg-white dark:bg-slate-800 border-2 border-purple-500/30 rounded-xl px-3 py-1 animate-slideDown shadow-sm">
+            <div className="flex items-center gap-2 bg-white dark:bg-[#2A2A2A] border border-emerald-500/50 rounded-lg p-1 animate-slideDown shadow-sm">
+              <button
+                type="button"
+                onClick={() => adjustCustomHours(-0.25)}
+                disabled={customHours <= 1}
+                aria-label="Decrease custom hours by 15 minutes"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-[#383838]"
+              >
+                <Minus size={15} />
+              </button>
               <input
                 type="number"
                 step="0.25"
                 min="1"
                 value={customHours}
                 onChange={(e) => {
-                  setCustomHours(Number(e.target.value));
-                  setBaseHours(Number(e.target.value));
+                  if (e.target.value === "") return;
+                  const hours = Math.max(1, Number(e.target.value));
+                  if (!Number.isNaN(hours)) {
+                    setCustomHours(hours);
+                    setBaseHours(hours);
+                  }
                 }}
-                className="w-20 bg-transparent text-gray-900 dark:text-white text-center text-lg font-bold focus:outline-none"
+                className="keka-hours-input w-14 appearance-none bg-transparent text-gray-900 dark:text-white text-center text-base font-semibold focus:outline-none"
+                aria-label="Custom work hours"
               />
-              <span className="text-gray-500 dark:text-slate-400 text-sm">hours</span>
+              <span className="text-gray-500 dark:text-gray-400 text-sm">hours</span>
+              <button
+                type="button"
+                onClick={() => adjustCustomHours(0.25)}
+                aria-label="Increase custom hours by 15 minutes"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-[#383838]"
+              >
+                <Plus size={15} />
+              </button>
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* INPUT AREA */}
-      <div className="bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-800 rounded-3xl shadow-lg dark:shadow-xl border border-gray-200 dark:border-slate-700/50 p-6 mb-6">
-        <label className="flex items-center justify-between mb-3">
-          <span className="flex items-center gap-2 text-gray-700 dark:text-slate-300 font-semibold text-sm uppercase tracking-wider">
-            <Clock size={16} className="text-cyan-500 dark:text-cyan-400" />
+      <section className="bg-white dark:bg-[#242424] rounded-xl border border-gray-200 dark:border-[#333333] shadow-sm p-4 mb-3">
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <span className="flex items-center gap-2 text-gray-800 dark:text-gray-200 font-semibold text-sm uppercase tracking-wider">
+            <Clock size={16} className="text-emerald-600 dark:text-emerald-400" />
             KEKA Timestamps
           </span>
-          {inputLines && (
-            <button 
-              onClick={() => setInputLines("")}
-              className="text-xs text-gray-500 dark:text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors font-semibold"
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleFetchKekaTimes}
+              disabled={fetchingKekaTimes}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
             >
-              Clear
+              <RefreshCw size={14} className={fetchingKekaTimes ? "animate-spin" : ""} />
+              {fetchingKekaTimes ? "Fetching..." : "Fetch Keka Times"}
             </button>
-          )}
-        </label>
+            {inputLines && (
+              <button
+                type="button"
+                onClick={() => setInputLines("")}
+                className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors font-semibold"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+          Automatic fetch is optional and requires the browser extension. Without it, paste your punch times here; a failed fetch will not replace your existing times.
+        </p>
         <div className="relative">
           <textarea
+            ref={timestampsRef}
             value={inputLines}
             onChange={(e) => setInputLines(e.target.value)}
             placeholder={`9:20:36 AM\n1:01:21 PM\n1:44:46 PM\nMISSING`}
-            className="w-full min-h-[160px] p-4 bg-gray-50 dark:bg-slate-950/60 border-2 border-gray-200 dark:border-slate-700 rounded-2xl text-cyan-700 dark:text-cyan-300 font-mono text-base resize-y focus:outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/20 transition-all placeholder-gray-400 dark:placeholder-slate-600"
+            rows={4}
+            className="w-full min-h-24 max-h-80 p-3 bg-gray-50 dark:bg-[#1A1A1A] border border-gray-200 dark:border-[#404040] rounded-lg text-gray-800 dark:text-gray-200 font-sans text-sm leading-6 resize-y overflow-y-hidden focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-[height,border-color,box-shadow] placeholder-gray-400 dark:placeholder-gray-600"
           />
-          <div className="absolute top-3 right-3 px-2 py-1 bg-white dark:bg-slate-800/80 rounded-lg text-xs text-gray-500 dark:text-slate-400 font-mono border border-gray-200 dark:border-slate-700">
+          <div className="absolute top-3 right-3 px-2 py-1 bg-white dark:bg-[#2A2A2A] rounded-md text-xs text-gray-500 dark:text-gray-400 font-mono border border-gray-200 dark:border-[#404040]">
             {inputLines.split('\n').filter(l => l.trim()).length} lines
           </div>
         </div>
-      </div>
+      </section>
 
       {/* RESULTS AREA */}
       {res.error ? (
-        <div className="bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-800 rounded-3xl shadow-lg dark:shadow-xl border border-gray-200 dark:border-slate-700/50 p-12 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-gray-100 dark:bg-slate-800 rounded-full mb-4">
-            <Clock size={36} className="text-gray-400 dark:text-slate-500" />
+        <div className="bg-white dark:bg-[#242424] rounded-xl border border-gray-200 dark:border-[#333333] shadow-sm p-6 text-center">
+          <div className="inline-flex items-center justify-center w-14 h-14 bg-gray-100 dark:bg-[#2A2A2A] rounded-xl mb-4">
+            <Clock size={26} className="text-gray-400 dark:text-gray-500" />
           </div>
-          <p className="text-gray-500 dark:text-slate-400 text-lg font-medium">{res.error}</p>
+          <p className="text-gray-500 dark:text-gray-400 text-base font-medium">{res.error}</p>
         </div>
       ) : (
-        <div className={`relative overflow-hidden bg-white dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-800 rounded-3xl shadow-lg dark:shadow-xl border border-gray-200 dark:border-slate-700/50 p-6 md:p-8 animate-slideDown`}>
-          {/* Status background gradient */}
-          <div className={`absolute inset-0 bg-gradient-to-br ${res.bgGradient}`}></div>
-          
-          <div className="relative">
+        <section className="bg-white dark:bg-[#242424] rounded-xl border border-gray-200 dark:border-[#333333] shadow-sm p-4 animate-slideDown">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(220px,3fr)] gap-4 lg:gap-5">
+            <div className="min-w-0 flex flex-col justify-center">
             {/* Worked Time */}
-            <div className="text-center mb-6">
-              <div className="text-gray-500 dark:text-slate-400 text-sm font-semibold uppercase tracking-wider mb-2 flex items-center justify-center gap-2">
+            <div className="text-center mb-4">
+              <div className="text-gray-500 dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center justify-center gap-2">
                 <TrendingUp size={14} />
                 Worked Till Now
               </div>
-              <div className="text-5xl md:text-6xl font-black bg-gradient-to-r from-orange-500 to-amber-600 dark:from-yellow-300 dark:to-amber-500 bg-clip-text text-transparent">
-                {msToHMS(res.workedMs)}
+              <div
+                key={workedTimeLabel}
+                aria-live="polite"
+                className={`keka-time-value keka-time-value-${timeMotionState} text-4xl md:text-5xl font-bold ${workedTimeColor} tabular-nums`}
+              >
+                {workedTimeLabel}
               </div>
             </div>
 
             {/* Progress Bar */}
-            <div className="mb-6">
+            <div className="mb-4">
               <div className="flex justify-between text-xs text-gray-600 dark:text-slate-400 mb-2 font-medium">
                 <span>0h</span>
                 <span className="font-bold">{res.progressPercent.toFixed(1)}%</span>
                 <span>{baseHours}h</span>
               </div>
-              <div className="h-3 bg-gray-200 dark:bg-slate-800 rounded-full overflow-hidden border border-gray-300 dark:border-slate-700">
+              <div className="h-2.5 bg-gray-200 dark:bg-[#1A1A1A] rounded-full overflow-hidden border border-gray-300 dark:border-[#404040]">
                 <div 
                   className={`h-full rounded-full transition-all duration-1000 ${
                     res.progressPercent >= 100
-                      ? "bg-gradient-to-r from-red-500 to-orange-500"
+                      ? "bg-red-600"
                       : res.progressPercent >= 95
-                      ? "bg-gradient-to-r from-amber-500 to-yellow-500"
-                      : "bg-gradient-to-r from-emerald-500 to-cyan-500"
+                      ? "bg-amber-500"
+                      : "bg-emerald-600"
                   }`}
                   style={{ width: `${res.progressPercent}%` }}
                 ></div>
@@ -591,51 +703,54 @@ export default function KekaTimer() {
             </div>
 
             {/* Status Message */}
-            <div className={`flex items-center justify-center gap-3 mb-8 ${res.statusClass}`}>
+            <div className={`keka-status-${timeMotionState} flex items-center justify-center gap-3 mb-4 ${res.statusClass}`}>
               {res.statusIcon}
-              <div className="text-2xl md:text-3xl font-black text-center">
+              <div className="text-xl md:text-2xl font-bold text-center">
                 {res.statusText}
               </div>
             </div>
 
             {res.workedHours >= baseHours ? (
-              <div className="text-center bg-gradient-to-r from-red-500/10 to-orange-500/10 dark:from-red-500/20 dark:to-orange-500/20 border-2 border-red-300 dark:border-red-500/30 rounded-2xl p-6">
-                <LogOut className="mx-auto text-red-500 dark:text-red-400 mb-3 animate-bounce" size={40} />
-                <div className="text-2xl md:text-3xl font-black text-red-600 dark:text-red-300">
+              <div className="keka-complete-panel flex items-center justify-center gap-2 text-center bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-lg p-3">
+                <LogOut className="text-red-500 dark:text-red-400" size={20} />
+                <div className="text-lg font-bold text-red-600 dark:text-red-300">
                   Punch mari ne jajo! 🏃‍♂️💨
                 </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <StatCard
-                  icon={Target}
-                  label="Target"
-                  value={`${baseHours}h${isCustom ? ' (Custom)' : ''}`}
-                  color="cyan"
-                />
-                <StatCard
-                  icon={Briefcase}
-                  label="Punch In"
-                  value={formatTime(res.punchIn)}
-                  color="blue"
-                />
-                <StatCard
-                  icon={LogOut}
-                  label="Ghare javano time"
-                  value={formatTime(res.theoreticalPunchOut)}
-                  color="emerald"
-                  highlight
-                />
-                <StatCard
-                  icon={Coffee}
-                  label="Total Break"
-                  value={msToHMS(res.totalBreakMs)}
-                  color="amber"
-                />
-              </div>
-            )}
+            ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 content-center">
+              <StatCard
+                icon={LogOut}
+                label="Ghare javano time"
+                value={formatTime(res.theoreticalPunchOut)}
+                color="emerald"
+                highlight
+                prominent
+              />
+              <StatCard
+                icon={Coffee}
+                label="Total Break"
+                value={msToHMS(res.totalBreakMs)}
+                color="amber"
+                prominent
+              />
+              <StatCard
+                icon={Target}
+                label="Target"
+                value={`${baseHours}h${isCustom ? " (Custom)" : ""}`}
+                color="cyan"
+              />
+              <StatCard
+                icon={Briefcase}
+                label="Punch In"
+                value={formatTime(res.punchIn)}
+                color="blue"
+              />
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* FOOTER
@@ -651,43 +766,51 @@ export default function KekaTimer() {
 }
 
 // ─── Stat Card Component ──────────────────────────────────────
-function StatCard({ icon: Icon, label, value, color = "cyan", highlight = false }) {
-  // Light mode colors
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  color = "cyan",
+  highlight = false,
+  prominent = false,
+}) {
   const lightColors = {
-    cyan: "bg-gradient-to-br from-cyan-50 to-blue-50 border-cyan-200 text-cyan-700",
-    blue: "bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200 text-blue-700",
-    emerald: "bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-200 text-emerald-700",
-    amber: "bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200 text-amber-700",
+    cyan: "border-emerald-200 text-emerald-700",
+    blue: "border-gray-200 text-gray-700",
+    emerald: "border-emerald-200 text-emerald-700",
+    amber: "border-amber-200 text-amber-700",
   };
-  
-  // Dark mode colors
+
   const darkColors = {
-    cyan: "dark:from-cyan-500/20 dark:to-blue-500/20 dark:border-cyan-500/30 dark:text-cyan-300",
-    blue: "dark:from-blue-500/20 dark:to-indigo-500/20 dark:border-blue-500/30 dark:text-blue-300",
-    emerald: "dark:from-emerald-500/20 dark:to-teal-500/20 dark:border-emerald-500/30 dark:text-emerald-300",
-    amber: "dark:from-amber-500/20 dark:to-orange-500/20 dark:border-amber-500/30 dark:text-amber-300",
+    cyan: "dark:border-emerald-900/70 dark:text-emerald-400",
+    blue: "dark:border-[#404040] dark:text-gray-300",
+    emerald: "dark:border-emerald-900/70 dark:text-emerald-400",
+    amber: "dark:border-amber-900/70 dark:text-amber-400",
   };
 
   const iconColors = {
-    cyan: "text-cyan-600 dark:text-cyan-300",
-    blue: "text-blue-600 dark:text-blue-300",
+    cyan: "text-emerald-600 dark:text-emerald-400",
+    blue: "text-gray-600 dark:text-gray-300",
     emerald: "text-emerald-600 dark:text-emerald-300",
-    amber: "text-amber-600 dark:text-amber-300",
+    amber: "text-amber-600 dark:text-amber-400",
   };
 
   return (
-    <div className={`relative overflow-hidden ${lightColors[color]} dark:bg-gradient-to-br ${darkColors[color]} backdrop-blur-sm border-2 rounded-2xl p-4 transition-all duration-300 hover:scale-105 hover:shadow-lg ${highlight ? 'ring-2 ring-emerald-400/50 ring-offset-2 ring-offset-white dark:ring-offset-slate-900' : ''}`}>
-      <Icon size={18} className={iconColors[color]} />
-      <div className="text-xs text-gray-600 dark:text-slate-400 font-semibold mt-2 mb-1 uppercase tracking-wide">
-        {label}
-      </div>
-      <div className="text-base md:text-lg font-black text-gray-900 dark:text-white leading-tight">
-        {value}
+    <div className={`relative flex min-w-0 items-center overflow-hidden bg-gray-50 dark:bg-[#2A2A2A] ${lightColors[color]} ${darkColors[color]} border rounded-lg ${prominent ? "gap-3 px-3 py-3" : "gap-2.5 px-3 py-2"} transition-colors ${highlight ? "ring-1 ring-emerald-500/40" : ""}`}>
+      {createElement(Icon, {
+        size: prominent ? 20 : 17,
+        className: `${iconColors[color]} shrink-0`,
+      })}
+      <div className="min-w-0 flex-1">
+        <div className={`${prominent ? "text-xs" : "text-[10px]"} text-gray-600 dark:text-gray-400 font-semibold uppercase tracking-wide leading-tight`}>
+          {label}
+        </div>
+        <div className={`${prominent ? "text-base md:text-lg" : "text-sm"} mt-0.5 font-bold text-gray-900 dark:text-white leading-tight break-words tabular-nums`}>
+          {value}
+        </div>
       </div>
       {highlight && (
-        <div className="absolute top-2 right-2">
-          <div className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
-        </div>
+        <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
       )}
     </div>
   );
